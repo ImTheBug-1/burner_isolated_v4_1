@@ -1,0 +1,106 @@
+// Run against the local Flask preview, never the ESP: node tests/dashboard.cjs
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+(async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto('http://127.0.0.1:5000');
+    await page.waitForFunction(() => document.getElementById('omron').textContent === 'Terhubung');
+    assert.equal(await page.locator('.dashboard > section').count(), 6);
+    assert.equal(await page.locator('#alarm').isVisible(), false);
+    assert.equal(await page.locator('#start').isEnabled(), true);
+    assert.ok(!(await page.locator('#raw').textContent()).includes('undefined'));
+    assert.ok(await page.locator('.trend').isVisible());
+    await page.selectOption('#sel', '700');
+    await page.fill('#hh', '2');
+    await page.fill('#mm', '15');
+    await page.reload();
+    assert.equal(await page.locator('#sel').inputValue(), '700');
+    assert.equal(await page.locator('#hh').inputValue(), '2');
+    assert.equal(await page.locator('#mm').inputValue(), '15');
+    assert.equal((await (await page.request.get('http://127.0.0.1:5000/api/status')).json()).run, false);
+    await page.screenshot({ path: path.join(__dirname, '../preview-desktop.png'), fullPage: true });
+
+    await page.goto('http://127.0.0.1:5000/log.html');
+    const session = 'ui_' + Date.now();
+    await page.fill('#nm', session);
+    await page.click('#mk');
+    await page.waitForFunction(name => document.getElementById('actinfo').textContent.includes(name), session);
+    await page.goto('http://127.0.0.1:5000');
+    await page.waitForFunction(() => !document.getElementById('start').disabled);
+    assert.equal(await page.locator('#sel').inputValue(), '700');
+    assert.equal(await page.locator('#hh').inputValue(), '2');
+    assert.equal(await page.locator('#mm').inputValue(), '15');
+    await page.selectOption('#sel', '300'); // Old code mistook SP bit 8 for SUB1.
+    await page.fill('#hh', '0');
+    await page.fill('#mm', '1');
+    await page.click('#start');
+    await page.waitForFunction(() => document.getElementById('ph').textContent === 'Pemanasan');
+    assert.equal(await page.locator('#ign_btn').isDisabled(), true);
+    await page.evaluate(() => localStorage.setItem('burner.settings.v4.1', '[50,0,5]'));
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('sel').value === '300');
+    assert.equal(await page.locator('#mm').inputValue(), '1');
+    assert.equal(await page.locator('#sel').isDisabled(), true);
+    await page.click('#stop');
+    await page.waitForFunction(() => document.getElementById('ph').textContent === 'Siap');
+
+    const base = await (await page.request.get('http://127.0.0.1:5000/api/status')).json();
+    let status = { ...base, logging: false, run: false, phase: 'IDLE', igniter: 'OFF' };
+    let disconnected = false;
+    await page.route('**/api/status', route => disconnected ? route.abort() : route.fulfill({ json: status }));
+    status = { ...status, st_lo: '0x8000', program_end: true };
+    await page.waitForFunction(() => document.getElementById('program').textContent === 'Selesai');
+    assert.equal(await page.locator('#alarm').isVisible(), false);
+    status = { ...status, st_lo: '0x1000', lba_omron: 'alarm' };
+    await page.waitForFunction(() => document.getElementById('al').textContent === 'LBA aktif');
+    assert.equal(await page.locator('#start').isDisabled(), true);
+    status = { ...status, st_lo: '0x2000', lba_omron: 'ok' };
+    await page.waitForFunction(() => document.getElementById('al').textContent === 'Alarm aktif');
+    assert.ok(!(await page.locator('#alarm').textContent()).includes('LBA'));
+    status = { ...status, st_lo: '0x0000', program_end: false, alarm1_type: 2 };
+    await page.waitForFunction(() => document.getElementById('al').textContent.includes('belum dikonfigurasi'));
+    assert.equal(await page.locator('#start').isDisabled(), true);
+    status = { ...status, alarm1_type: 12, status_valid: false };
+    await page.waitForFunction(() => document.getElementById('al').textContent === 'Belum terverifikasi');
+    status = { ...status, status_valid: true };
+    await page.waitForFunction(() => !document.getElementById('start').disabled);
+    disconnected = true;
+    await page.waitForFunction(() => !document.getElementById('conn').hidden);
+    assert.equal(await page.locator('#start').isDisabled(), true);
+    assert.equal(await page.locator('#stop').isEnabled(), true);
+    disconnected = false;
+    await page.waitForFunction(() => document.getElementById('conn').hidden);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(await page.locator('.trend').isVisible(), true);
+    await page.screenshot({ path: path.join(__dirname, '../preview-mobile.png'), fullPage: true });
+    await page.unroute('**/api/status');
+    await page.request.get('http://127.0.0.1:5000/mock/reset');
+    await page.request.get('http://127.0.0.1:5000/mock/sd/missing');
+    await page.reload();
+    await page.waitForFunction(() => !document.getElementById('start').disabled);
+    await page.click('#start');
+    await page.waitForSelector('#modal:not([hidden])');
+    assert.equal(await page.locator('#myes').isDisabled(), true);
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'mno');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#modal').isVisible(), false);
+    assert.equal(await page.locator('main').evaluate(el => el.inert), false);
+    await page.request.get('http://127.0.0.1:5000/mock/sd/ok');
+    assert.deepEqual(errors, []);
+    await page.evaluate(() => localStorage.setItem('burner.settings.v4.1', '[1201,99,-1]'));
+    await page.reload();
+    assert.equal(await page.locator('#sel').inputValue(), '50');
+    assert.equal(await page.locator('#mm').inputValue(), '1');
+    console.log('PASS: settings survive reload/navigation; live session overrides draft; invalid storage ignored; desktop/mobile, CSV/start/stop, alarms, disconnect, SD modal.');
+  } finally { await browser.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1; });

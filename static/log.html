@@ -1,0 +1,35 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Log Burner</title>
+<link rel="stylesheet" href="style.css"></head><body>
+<header><a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">B</span><span>Burner<span class="brand-sub">RUANG KENDALI &middot; V4.1</span></span></a><nav aria-label="Navigasi utama"><a href="index.html">Dashboard</a><a class="on" href="log.html" aria-current="page">Data percobaan</a></nav></header>
+<main>
+<div class="page-heading"><div><p class="eyebrow">ARSIP & PENCATATAN</p><h1>Setiap percobaan, tercatat.</h1><p class="subtitle">Siapkan file sebelum mulai. Bandingkan jejak suhu setelah proses.</p></div></div>
+
+<section class="panel">
+<div class="card-heading"><h2>01 / Sesi percobaan baru</h2></div>
+<div class="row">
+<label class="fld ro"><span>Tanggal dan jam</span><input id="tsnow" type="text" readonly value="--"></label>
+<label class="fld"><span>Nama percobaan</span>
+<input id="nm" type="text" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="contoh: percobaan_1"></label>
+<button id="mk" class="go" disabled>Buat CSV</button>
+</div>
+<p class="hint" id="hint">Huruf, angka, dan underscore saja (maks 32 karakter). Spasi diganti underscore.</p>
+<p class="hint" id="actinfo"></p>
+</section>
+
+<section class="panel">
+<div class="card-heading"><h2>02 / Data percobaan</h2></div>
+<div class="row">
+<label class="fld"><span>File CSV</span><select id="file"></select></label>
+<button id="resume" title="Tulis data percobaan berikutnya ke file ini">Lanjutkan file ini</button>
+<button id="upd" class="go">Tampilkan grafik</button>
+<a class="btn" id="dl" href="#">Download CSV</a>
+</div>
+<p class="hint" id="fileinfo"></p>
+</section>
+
+<section class="panel"><div class="card-heading"><h2>03 / Jejak suhu</h2></div><p class="hint" id="info"></p>
+<div class="chart"><canvas id="c" role="img" aria-label="Grafik suhu terhadap waktu percobaan"></canvas></div></section>
+<footer>Burner Control <span>Kontrol lokal &middot; v4.1</span></footer>
+</main>
+<script src="chart.umd.js"></script><script src="log.js"></script></body></html>
